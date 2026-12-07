@@ -3,6 +3,7 @@ import uuid
 import jsonschema
 import pytest
 
+import src.form_schema.jsonschema_validator as jsonschema_validator
 from src.api.response import ValidationErrorDetail
 from src.constants.lookup_constants import FormType
 from src.db.models.competition_models import Form
@@ -266,6 +267,7 @@ def test_validate_json_schema_rechecks_schema_when_content_changes():
 
 def test_validate_json_schema_reuses_check_for_identical_schema(monkeypatch):
     json_schema = {"type": "object", "properties": {"reuse_check_field": {"type": "integer"}}}
+    monkeypatch.setattr(jsonschema_validator, "_valid_schemas", set())
     calls = []
     original_check_schema = OUR_VALIDATOR.check_schema
     monkeypatch.setattr(
