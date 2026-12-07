@@ -1,3 +1,4 @@
+import json
 import logging
 import typing
 
@@ -99,6 +100,35 @@ def _get_validator_class(form: Form | None) -> type[jsonschema.Draft202012Valida
     return OUR_VALIDATOR
 
 
+# Schemas (by validator class and serialized content) that already passed check_schema.
+# Invalid schemas are never stored, so they raise SchemaError again on every call.
+_VALID_SCHEMA_CACHE_MAX_SIZE = 256
+_valid_schemas: set[tuple[type[jsonschema.Draft202012Validator], str]] = set()
+
+
+def _check_schema(
+    validator_class: type[jsonschema.Draft202012Validator], json_schema: dict
+) -> None:
+    """Run check_schema, skipping it for a schema whose identical content already passed.
+
+    Checking a form schema against the metaschema costs far more than validating
+    the form data, and the same form schemas are checked on every request.
+    """
+    try:
+        cache_key = (validator_class, json.dumps(json_schema))
+    except TypeError, ValueError:
+        validator_class.check_schema(json_schema)
+        return
+
+    if cache_key in _valid_schemas:
+        return
+
+    validator_class.check_schema(json_schema)
+
+    if len(_valid_schemas) < _VALID_SCHEMA_CACHE_MAX_SIZE:
+        _valid_schemas.add(cache_key)
+
+
 def _get_validator(
     json_schema: dict, validator_class: type[jsonschema.Draft202012Validator] = OUR_VALIDATOR
 ) -> jsonschema.Draft202012Validator:
@@ -118,7 +148,7 @@ def _get_validator(
     # Validate that the schema passed in is actually valid
     # as an invalid schema can produce unknown results
     try:
-        validator_class.check_schema(json_schema)
+        _check_schema(validator_class, json_schema)
     except jsonschema.exceptions.SchemaError:
         logger.exception("Invalid json schema found, cannot validate")
         raise

@@ -6,7 +6,11 @@ import pytest
 from src.api.response import ValidationErrorDetail
 from src.constants.lookup_constants import FormType
 from src.db.models.competition_models import Form
-from src.form_schema.jsonschema_validator import validate_json_schema, validate_json_schema_for_form
+from src.form_schema.jsonschema_validator import (
+    OUR_VALIDATOR,
+    validate_json_schema,
+    validate_json_schema_for_form,
+)
 
 # Form with a fairly simple JsonSchema
 SIMPLE_FORM = Form(
@@ -240,6 +244,44 @@ def test_validate_json_schema_for_form_if_then(data, expected_issues):
 def test_validate_json_schema_for_invalid_schema():
     with pytest.raises(jsonschema.exceptions.SchemaError, match="Failed validating"):
         validate_json_schema({}, {"properties": ["hello"]})
+
+
+def test_validate_json_schema_invalid_schema_raises_on_every_call():
+    for _ in range(3):
+        with pytest.raises(jsonschema.exceptions.SchemaError, match="Failed validating"):
+            validate_json_schema({}, {"properties": ["hello"]})
+
+
+def test_validate_json_schema_rechecks_schema_when_content_changes():
+    json_schema = {"type": "object", "properties": {"name": {"type": "string"}}}
+    assert validate_json_schema({"name": 5}, json_schema) == [
+        ValidationErrorDetail(message="5 is not of type 'string'", type="type", field="$.name")
+    ]
+
+    # Mutating the same dict into an invalid schema must not reuse the earlier check
+    json_schema["properties"]["name"] = ["hello"]
+    with pytest.raises(jsonschema.exceptions.SchemaError, match="Failed validating"):
+        validate_json_schema({"name": 5}, json_schema)
+
+
+def test_validate_json_schema_reuses_check_for_identical_schema(monkeypatch):
+    json_schema = {"type": "object", "properties": {"reuse_check_field": {"type": "integer"}}}
+    calls = []
+    original_check_schema = OUR_VALIDATOR.check_schema
+    monkeypatch.setattr(
+        OUR_VALIDATOR,
+        "check_schema",
+        lambda schema: calls.append(schema) or original_check_schema(schema),
+    )
+
+    for _ in range(3):
+        assert validate_json_schema({"reuse_check_field": "x"}, dict(json_schema)) == [
+            ValidationErrorDetail(
+                message="'x' is not of type 'integer'", type="type", field="$.reuse_check_field"
+            )
+        ]
+
+    assert len(calls) == 1
 
 
 def test_validate_json_schema_required_path():

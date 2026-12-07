@@ -190,3 +190,11 @@ def test_get_nested_value(json_data, path, expected_value):
 )
 def test_get_nested_value_of_arrays(path, expected_value):
     assert get_nested_value(COMPLEX_ARRAY_DATA, path) == expected_value
+
+
+def test_get_nested_value_repeated_paths_on_different_data():
+    path = ["array_field[*]", "x"]
+    assert get_nested_value({"array_field": [{"x": 1}, {"x": 2}]}, path) == [1, 2]
+    assert get_nested_value({"array_field": [{"x": 3}]}, path) == [3]
+    assert get_nested_value({"array_field": []}, path) is None
+    assert get_nested_value({"other": 1}, path) is None
