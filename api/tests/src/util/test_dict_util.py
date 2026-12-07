@@ -1,5 +1,8 @@
+import functools
+
 import pytest
 
+import src.util.dict_util as dict_util
 from src.util.dict_util import diff_nested_dicts, flatten_dict, get_nested_value
 
 
@@ -190,3 +193,19 @@ def test_get_nested_value(json_data, path, expected_value):
 )
 def test_get_nested_value_of_arrays(path, expected_value):
     assert get_nested_value(COMPLEX_ARRAY_DATA, path) == expected_value
+
+
+def test_get_nested_value_repeated_paths_on_different_data(monkeypatch):
+    parse_calls = []
+    original_parse = dict_util._parse_jsonpath.__wrapped__
+    monkeypatch.setattr(
+        dict_util,
+        "_parse_jsonpath",
+        functools.lru_cache(maxsize=1024)(lambda p: parse_calls.append(p) or original_parse(p)),
+    )
+    path = ["array_field[*]", "x"]
+    assert get_nested_value({"array_field": [{"x": 1}, {"x": 2}]}, path) == [1, 2]
+    assert get_nested_value({"array_field": [{"x": 3}]}, path) == [3]
+    assert get_nested_value({"array_field": []}, path) is None
+    assert get_nested_value({"other": 1}, path) is None
+    assert parse_calls == ["array_field[*].x"]

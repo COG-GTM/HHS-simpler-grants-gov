@@ -1,6 +1,10 @@
+import functools
 from typing import Any
 
 import jsonpath_ng
+
+# Parsing builds the jsonpath grammar tables on every call, so reuse parsed paths
+_parse_jsonpath = functools.lru_cache(maxsize=1024)(jsonpath_ng.parse)
 
 
 def flatten_dict(in_dict: Any, separator: str = ".", prefix: str = "") -> dict:
@@ -128,7 +132,7 @@ def get_nested_value(data: dict, path: list[str]) -> Any:
     # Use jsonpath_ng to parse the path and
     # find the data
     full_path = ".".join(path)
-    expr = jsonpath_ng.parse(full_path)
+    expr = _parse_jsonpath(full_path)
     result = expr.find(data)
 
     # No results, return None, not an empty list
